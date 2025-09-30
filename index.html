@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Awards Voting</title>
+  <style>
+    body { font-family: Arial, sans-serif; background-color: #111; color: #fff; text-align: center; padding: 20px; }
+    h1 { color: gold; }
+    button { margin: 10px; padding: 10px 20px; font-size: 16px; cursor: pointer; border-radius: 5px; border: none; background-color: #ffcc00; color: #000; }
+    button:hover { background-color: #ffd633; }
+    ul { list-style-type: none; padding: 0; }
+    li { margin: 5px 0; font-size: 18px; }
+  </style>
+</head>
+<body>
+  <h1>Awards Ceremony</h1>
+  <h2>Vote pour ton candidat</h2>
+  <div id="candidates">Chargement...</div>
+
+  <h2>Résultats</h2>
+  <ul id="results"></ul>
+
+  <script type="module">
+    import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm'
+
+    const supabaseUrl = 'https://mahecfbaiminnyzruiwa.supabase.co';
+    const supabaseAnonKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1haGVjZmJhaW1pbm55enJ1aXdhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTkyNTkwNzUsImV4cCI6MjA3NDgzNTA3NX0.sbYDd3ynq33HkXl6vlJu7TNyXnzL4CdwugX0k6P7P-U';
+
+    const supabase = createClient(supabaseUrl, supabaseAnonKey);
+
+    const testCandidates = [
+      { name: 'Alice', description: 'Candidat 1', image_url: '' },
+      { name: 'Bob', description: 'Candidat 2', image_url: '' },
+      { name: 'Charlie', description: 'Candidat 3', image_url: '' }
+    ];
+
+    // Initialisation des candidats
+    async function initCandidates() {
+      const { data, error } = await supabase.from('candidates').select('*');
+      if (error) {
+        console.error('Erreur chargement candidats :', error);
+        document.getElementById('candidates').innerText = 'Erreur de chargement.';
+        return;
+      }
+      if (data.length === 0) {
+        for (const c of testCandidates) {
+          await supabase.from('candidates').insert([c]);
+        }
+      }
+    }
+
+    // Fonction pour voter avec protection
+    async function voteCandidate(candidateId) {
+      let token = localStorage.getItem('voter_token');
+      if (!token) {
+        token = (Date.now()+Math.random()).toString(36);
+        localStorage.setItem('voter_token', token);
+      }
+
+      // Vérifier si l'utilisateur a déjà voté pour ce candidat
+      const { data: existingVotes } = await supabase
+        .from('votes')
+        .select('*')
+        .eq('voter_token', token)
+        .eq('candidate_id', candidateId);
+
+      if (existingVotes.length > 0) {
+        alert('Tu as déjà voté pour ce candidat !');
+        return;
+      }
+
+      const { data, error } = await supabase
+        .from('votes')
+        .insert([{ candidate_id: candidateId, voter_token: token }]);
+
+      if (error) {
+        console.error(error);
+        alert('Erreur : impossible d’enregistrer ton vote.');
+      } else {
+        alert('Merci pour ton vote !');
+        loadResults();
+      }
+    }
+
+    // Afficher les candidats
+    async function loadCandidates(){
+      const { data: candidates, error } = await supabase.from('candidates').select('*');
+      if (error) {
+        console.error('Erreur :', error);
+        document.getElementById('candidates').innerText = 'Erreur de chargement.';
+        return;
+      }
+      const container = document.getElementById('candidates');
+      container.innerHTML = '';
+      candidates.forEach(c => {
+        const btn = document.createElement('button');
+        btn.innerText = `Vote ${c.name}`;
+        btn.onclick = () => voteCandidate(c.id);
+        container.appendChild(btn);
+        container.appendChild(document.createElement('br'));
+      });
+      loadResults();
+    }
+
+    // Afficher les résultats
+    async function loadResults(){
+      const { data: votes } = await supabase.from('votes').select('*');
+      const results = {};
+      votes.forEach(v => { results[v.candidate_id] = (results[v.candidate_id]||0)+1; });
+
+      const ul = document.getElementById('results');
+      ul.innerHTML = '';
+      const { data: candidates } = await supabase.from('candidates').select('*');
+      candidates.forEach(c => {
+        const li = document.createElement('li');
+        li.innerText = `${c.name}: ${results[c.id] || 0} votes`;
+        ul.appendChild(li);
+      });
+    }
+
+    // Initialisation
+    (async () => {
+      await initCandidates();
+      loadCandidates();
+    })();
+  </script>
+</body>
+</html>
+
+
